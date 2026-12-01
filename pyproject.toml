@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "saccade"
+version = "0.1.0"
+description = "Tiny GUI grounding models that give small local LLMs the ability to click"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+keywords = ["gui-grounding", "gui-agent", "computer-use", "mcp", "local-llm"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "torch>=2.2",
+    "numpy>=1.24",
+    "pillow>=10",
+    "safetensors>=0.4",
+    "huggingface_hub>=0.23",
+    "rapidocr>=3.0",
+    "onnxruntime>=1.17",
+    "comtypes>=1.2; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+nonwindows = ["pyautogui>=0.9"]
+
+[project.scripts]
+saccade = "saccade.cli:main"
+
+[tool.setuptools]
+packages = ["saccade"]

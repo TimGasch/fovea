@@ -1,0 +1,24 @@
+Fovea / Saccade
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+All Saccade networks (grounding model, element detector, icon namer) were trained from scratch.
+No pretrained weights were used except the OCR models below.
+
+Third-party components
+----------------------
+PP-OCRv5 mobile text detection + recognition models (ONNX)
+  PaddlePaddle / PaddleOCR, Apache License 2.0 - https://github.com/PaddlePaddle/PaddleOCR
+  Shipped unchanged in the model repositories under ocr/.
+RapidOCR (inference wrapper), Apache License 2.0 - https://github.com/RapidAI/RapidOCR
+
+Training data
+-------------
+GroundCUA (MIT License)
+OS-Atlas (Apache License 2.0)
+
+Evaluation data (never used for training)
+-----------------------------------------
+ScreenSpot-v2 (Apache License 2.0)
+WebClick (Apache License 2.0)
+FoveaBench-Real: re-annotated ScreenSpot-v2 / WebClick screenshots. The instructions were written by
+Claude (Anthropic) and are used for evaluation only.
