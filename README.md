@@ -1,179 +1,70 @@
-<div align="center">
+<p align="center">
+  <img src="./assets/logo.png" width="160" alt="Saccade eye">
+</p>
+<h1 align="center">Fovea · Saccade-1.1-6M</h1>
+<p align="center"><strong>The eyes for local AI agents.</strong></p>
+<p align="center">
+  <a href="https://github.com/TimGasch/fovea"><img src="https://img.shields.io/badge/GitHub-fovea-24292f" alt="GitHub fovea"></a>
+  <a href="https://huggingface.co/collections/TimGasch/saccade-1"><img src="https://img.shields.io/badge/Hugging%20Face-Saccade-d59a12" alt="Hugging Face Saccade"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-24745c" alt="License Apache 2.0"></a>
+  <a href="#limitations"><img src="https://img.shields.io/badge/Status-Research%20Preview-8051aa" alt="Status Research Preview"></a>
+</p>
 
-# 👁️ Fovea
+## Introduction
 
-### Saccade: the eyes for small local models
+This research preview predicts a click point from a screenshot and a short instruction. It falls well below our reliability targets. Review predictions before acting. Confidence is an uncalibrated heatmap score.
 
-**Your local LLM can plan the task. Saccade tells it where to click.**
+[Model weights](https://huggingface.co/TimGasch/saccade-1.1-6m) · [Inference code](https://github.com/TimGasch/fovea) · [FoveaBench-Real](https://huggingface.co/datasets/TimGasch/foveabench-real)
 
-Screenshot + instruction → click point · 6M parameters · trained from scratch · runs next to your model
+## Benchmarks
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Models](https://img.shields.io/badge/🤗%20models-Saccade--1-yellow)](https://huggingface.co/Kuba-Dev)
-[![Benchmark](https://img.shields.io/badge/🤗%20benchmark-FoveaBench--Real-yellow)](https://huggingface.co/datasets/Kuba-Dev/foveabench-real)
-[![Python](https://img.shields.io/badge/python-3.10+-green)]()
-[![Status](https://img.shields.io/badge/status-research%20preview-orange)]()
+**Structure Assist first.** On the internal rb_dev ranker benchmark (619 instructions, 63 screenshots), RC2 scored 368/619 with structure and 347/619 with vision alone. Source: corrected token-selection run in the development record. This replaces 359/619 for Assist. Earlier Saccade-1 Assist scores used different token selection. End-to-end Assist accuracy remains unverified. This split overlaps public development data.
 
-</div>
+**Vision only.** FoveaBench-Real public development split, exported models, default backend, 399 instructions across 42 screenshots. Source: RC2 plain-environment comparison (compare3.md and per-instruction results).
 
----
+| Model | Hits | Accuracy |
+|---|---:|---:|
+| Saccade-1-6M | 222/399 | 55.6% |
+| Saccade-1-29M | 220/399 | 55.1% |
+| Saccade-1.1-6M | 238/399 | 59.6% |
 
-## 🎯 Who is this for?
+## Quick start
 
-Small local models (think 1–14B on **Ollama**, **LM Studio** or **llama.cpp**) are surprisingly good at
-*deciding* what to do on a screen, but bad at *finding* the exact pixel. Most have no vision at all, and the
-ones that do miss small buttons and icons.
+Install Python 3.10+ and the [Fovea](https://github.com/TimGasch/fovea) source package from the release checkout with `pip install .`. The package includes the spatial head required for this model.
 
-Saccade fills exactly that gap:
-
-| | Big cloud agents | **Small local agents + Saccade** |
-|---|---|---|
-| Finding the click | built into a huge model | 🎯 a 6M specialist |
-| Cost | API fees per screenshot | free, on your machine |
-| Privacy | the screen goes to the cloud | 🔒 the screen never leaves your PC |
-| Hardware | none locally | ~25 MB of weights, beside your LLM |
-
-> Saccade is **not** a general vision-language model. It does one thing, grounding an instruction to a click
-> point on **Windows apps and web pages**, and it is small enough never to compete with your LLM for VRAM.
-
-## ✨ What's inside
-
-- 🪶 **Two tiny models**: Saccade-1-6M and Saccade-1-29M, trained completely from scratch (no pretrained
-  weights except the OCR)
-- 🧩 **MCP server** for Cline, Roo Code, Continue, Goose, OpenCode and any other MCP client
-- 🪟 **Structure assist** on Windows: names that UI Automation already knows (buttons, menus, tabs, and the
-  accessibility tree of Edge/Chrome/Brave) are matched too
-- 🖥️ **Big screens welcome**: OCR at full resolution, 1440p and 4K work
-- 📊 **FoveaBench-Real**: a benchmark that scores *how* an instruction is phrased
-
-## 🚀 Quickstart
-
-```bash
-pip install "saccade[mcp] @ git+https://github.com/TimGasch/fovea"   # PyPI package coming later
-```
-
-```python
+~~~python
 from saccade import Saccade
 
-model = Saccade.from_pretrained("saccade-1-6m")       # downloads ~60 MB from Hugging Face
-hit = model.locate("screenshot.png", "the 'Save' button")
-print(hit.x, hit.y, hit.confidence)
+model = Saccade.from_pretrained("TimGasch/saccade-1.1-6m", device="cpu")
+hit = model.locate("screenshot.png", "Save")
+print(hit.x, hit.y)
+~~~
 
-# many instructions on one screenshot are almost free
-hits = model.locate("screenshot.png", ["Anmelden", "the search field in the top bar"])
-```
+A local model directory also works. Use the same loader for TimGasch/saccade-1-6m and TimGasch/saccade-1-29m.
 
-From the command line:
+## Command line
 
-```bash
-saccade locate screenshot.png "Versionsgeschichte"     # -> {"x": ..., "y": ..., "confidence": ...}
-saccade screen "Anmelden"                              # live primary monitor
-saccade screen "Anmelden" --click                      # ... and click it
-```
+~~~sh
+saccade --model TimGasch/saccade-1.1-6m locate screenshot.png Save
+pip install ".[mcp]"
+saccade --model TimGasch/saccade-1.1-6m mcp --no-click
+~~~
 
-## 🤖 Plug it into your agent (MCP)
+The CLI keeps the original 6M default. Select the new model explicitly. For offline use replace the model ID with a local directory. Run the inference tests with python -m unittest discover -s tests.
 
-```bash
-saccade mcp                 # stdio MCP server: find_element, click_element, find_in_image
-saccade mcp --no-click      # read-only: never clicks
-```
+## Architecture
 
-| Agent | Local models via | Setup |
-|---|---|---|
-| **Cline** | Ollama · LM Studio | [docs/agents/cline.md](docs/agents/cline.md) |
-| **Roo Code** | Ollama · LM Studio | [docs/agents/roo-code.md](docs/agents/roo-code.md) |
-| **Continue** | Ollama · LM Studio · llama.cpp | [docs/agents/continue.md](docs/agents/continue.md) |
-| **Goose** | Ollama | [docs/agents/goose.md](docs/agents/goose.md) |
-| **OpenCode** | Ollama · LM Studio | [docs/agents/opencode.md](docs/agents/opencode.md) |
+The model combines visual features, OCR and optional interface structure. A ranker scores five candidate points. A spatial head handles explicit relations. The internal generation field identifies the implementation.
 
-### The one rule for your model's prompt
+[Research notes and training utilities](./RESEARCH.md)
 
-> Name the **visible text** of the element, or describe the **icon**. Don't describe what it does.
+## Limitations
 
-| ✅ Saccade hits these (~90 %) | ❌ Too vague for a tiny model |
-|---|---|
-| `Anmelden` · `the 'Save' button` · `the 'Code' tab` | `log me in` · `save my work` · `open settings` |
+On the same run, the new model scored 22.8% on icons (92 instructions), 32.3% on functional prompts (62) and 27.0% on positional prompts (37). In 91/399 cases the top five contained no correct candidate (rc2.jsonl). Development decisions used this split, so scores may be optimistic. Backend changes can affect results.
 
-A ready-to-paste system-prompt snippet is in [docs/prompting.md](docs/prompting.md).
+## Future development
 
-## 📦 Models
+We plan to close the Saccade-1 series with this revision. Recent experiments suggest diminishing returns from the current design. We plan to explore a new architecture for Saccade-2.
 
-| Model | Params | FoveaBench-Real<br>with assist / vision only | Literal instructions<br>with assist | Weights |
-|---|---|---|---|---|
-| **Saccade-1-6M** | 6.3M | 54.8 % / 52.5 % | 89.1 % | [🤗](https://huggingface.co/Kuba-Dev/saccade-1-6m) |
-| **Saccade-1-29M** | 28.9M | 55.6 % / 53.0 % | 91.2 % | [🤗](https://huggingface.co/Kuba-Dev/saccade-1-29m) |
+See LICENSE and NOTICE for licensing and third-party OCR credits.
 
-**Speed:** about 1–5 s per screenshot on a GPU, 4–16 s on CPU only (OCR at full resolution is most of it;
-`Saccade(..., ocr_gpu=True)` with `onnxruntime-directml` runs it on the GPU). Extra instructions on the same screenshot are cheap.
-
-On real screens (FoveaBench-Real) the 29M model is only about one point better; on the public benchmarks
-(FoveaBench-Win) it leads by about five points. **Start with 6M**; switch to 29M (still only 110 MB) for the last few points.
-
-## 🔍 How it works
-
-```
-screenshot ─┬─► OCR (PP-OCRv5, full resolution, ≤512 lines) ──────────┐
-            ├─► element detector ─► icon namer ─► icon names ─────────┤
-            ├─► UI Automation / accessibility names (Windows, optional)┤
-            │                                                          ▼
-            └─► Saccade grounding network ◄──── instruction ─── text matcher
-                        │
-                        ▼
-                 heatmap ─► first guess ─► zoom pass (2× crop) ─► click point
-```
-
-All three networks (grounding model, detector, icon namer) are small and were trained from scratch on a single
-consumer GPU. Details are in [training/README.md](training/README.md).
-
-## 📊 Benchmarks
-
-**FoveaBench-Real** (internal dev split: 619 instructions on real Windows / web screens, including 1440p desktops)
-
-| Style | Example | 6M | 29M |
-|---|---|---|---|
-| literal | `Versionsgeschichte` | 89.1 | **91.2** |
-| guided | `the 'Diskussion' tab` | **67.6** | 66.7 |
-| functional | `reload the page` | 24.7 | **28.0** |
-| positional | `the third tab from the left` | 20.4 | 20.4 |
-| icon | `the gear icon` | **16.0** | 14.5 |
-| **all** | | 54.8 | **55.6** |
-
-*With structure assist where available. The public part of this benchmark is on
-[Hugging Face](https://huggingface.co/datasets/Kuba-Dev/foveabench-real).*
-
-**FoveaBench-Win** (public benchmarks: ScreenSpot-v2, WebClick, held-out OS-Atlas, vision only)
-
-| Category | 6M | 29M |
-|---|---|---|
-| Windows · Text | 60.4 | 64.6 |
-| Windows · Symbol | 30.2 | 33.3 |
-| Web · Text | 61.1 | 65.4 |
-| Web · Symbol | 23.6 | 29.1 |
-| Web tasks (WebClick) | 40.6 | 43.7 |
-| Windows everyday (known apps) | 73.1 | 81.2 |
-| Small elements | 30.5 | 35.9 |
-| **mean** | 45.6 | **50.5** |
-
-More in [benchmarks/README.md](benchmarks/README.md).
-
-## ⚠️ Limitations (please read)
-
-- **Research preview.** These numbers are far from what large vision-language models reach. Saccade is
-  useful when your agent names visible text; it is weak at everything else.
-- **Icons described by their look** (~15 %), **functional** (~25 %) and **positional** (~20 %) instructions
-  usually fail.
-- **Windows and web only.** No macOS, Linux desktop or mobile training data.
-- **Always verify.** Take a new screenshot after each click. Never use Saccade for irreversible or
-  safety-critical actions without a confirmation step.
-
-## 🗺️ Roadmap
-
-- **Saccade-2**: a larger generation (hundreds of millions of parameters) for icons and functional wording
-- Rust engine + native plugins for agent harnesses
-- More structure assist (browser DOM directly, Linux AT-SPI)
-
-## 📜 License & credits
-
-Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-Training data: **GroundCUA** (MIT), **OS-Atlas** (Apache-2.0).
-Evaluation: **ScreenSpot-v2**, **WebClick** (Apache-2.0). OCR: **PP-OCRv5** via **RapidOCR** (Apache-2.0).

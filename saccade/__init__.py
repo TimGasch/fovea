@@ -8,4 +8,4 @@
 from .pipeline import Hit, Saccade
 
 __all__ = ["Saccade", "Hit"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

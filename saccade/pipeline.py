@@ -29,7 +29,8 @@ from PIL import Image
 from .icons import Detector, IconTokens, Namer, _autocast
 from .model import CANVAS_H, CANVAS_W, STRIDE, build_model, logits_to_point
 from .ocr import OCR
-from .text import N_MATCH, InstructionMatcher, encode, normalize, trigrams
+from .matching import configure_matcher, match_features
+from .text import encode
 
 OCR_LEN, Q_LEN, MAX_TOKENS = 32, 384, 512
 H8, W8 = CANVAS_H // STRIDE, CANVAS_W // STRIDE
@@ -58,6 +59,7 @@ class Saccade:
         self.cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
         self.dev = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.net = build_model(self.cfg["preset"]).to(self.dev).eval()
+        configure_matcher(self.net, self.cfg.get("matcher", "v1"))
         self.net.load_state_dict(_load_state(self.dir / "model.safetensors"))
         det = Detector().to(self.dev).eval()
         det.load_state_dict(_load_state(self.dir / "detector.safetensors"))
@@ -76,9 +78,14 @@ class Saccade:
 
             repo = name_or_path if "/" in name_or_path else f"{cls.HF_ORG}/{name_or_path}"
             p = Path(snapshot_download(repo))
+        if cls is Saccade:
+            config = json.loads((p / "config.json").read_text(encoding="utf-8"))
+            if config.get("ranker"):
+                from .v2 import Saccade2
+                return Saccade2(p, **kw)
         return cls(p, **kw)
 
-    HF_ORG = "Kuba-Dev"  # Hugging Face account that hosts the models
+    HF_ORG = "TimGasch"  # Hugging Face account that hosts the models
 
     # ------------------------------------------------------------------ public API
     def locate(self, image, instructions, structure: list | None = None) -> Hit | list[Hit]:
@@ -92,7 +99,7 @@ class Saccade:
         return hits[0] if single else hits
 
     # ------------------------------------------------------------------ internals
-    def _prepare(self, img: Image.Image, structure):
+    def _extract(self, img: Image.Image):
         w, h = img.size
         s = min(CANVAS_W / w, CANVAS_H / h)
         nw, nh = max(1, round(w * s)), max(1, round(h * s))
@@ -100,6 +107,10 @@ class Saccade:
         canvas[:nh, :nw] = np.asarray(img.resize((nw, nh), Image.BILINEAR))
         ocr = [([b[0] * s, b[1] * s, b[2] * s, b[3] * s], t, p) for b, t, p in self.ocr(img)]
         icons = self.icons(canvas, img, s, ocr)
+        return canvas, s, ocr, icons
+
+    def _prepare(self, img: Image.Image, structure):
+        canvas, s, ocr, icons = self._extract(img)
         mode = "structure" if structure else "vision"
         if structure:
             icons = _structure_tokens(structure, s, img.size) + icons
@@ -110,33 +121,37 @@ class Saccade:
         return canvas, s, tokens
 
     def _run(self, img: Image.Image, instrs: list[str], structure) -> list[Hit]:
-        canvas, s, tokens = self._prepare(img, structure)
+        return self._ground(img, instrs, *self._prepare(img, structure))
+
+    def _zoom_weight(self, query):
+        return self.cfg["zoom_weight_positional"] if POS_WORDS.search(query) else self.cfg["zoom_weight"]
+
+    def _ground(self, img, instrs, canvas, s, tokens, *, select=None):
         texts = [t for _, t, _ in tokens]
-        norm = [normalize(t) for t in texts]
-        tri = [trigrams(t) if t else set() for t in norm]
         ids, box, valid = _token_arrays(tokens)
-        qm = np.zeros((len(instrs), MAX_TOKENS, N_MATCH), dtype=np.float32)
-        for i, q in enumerate(instrs):
-            if texts:
-                qm[i, : len(texts)] = InstructionMatcher(q).features(norm, tri)
+        qm = match_features(instrs, texts, MAX_TOKENS, self.cfg.get("matcher", "v1"))
         d = self.dev
         args = [torch.from_numpy(ids)[None].to(d), torch.from_numpy(box)[None].to(d), torch.from_numpy(valid)[None].to(d),
                 torch.from_numpy(np.stack([encode(q, Q_LEN) for q in instrs])).to(d),
                 torch.zeros(len(instrs), dtype=torch.long, device=d), torch.from_numpy(qm).to(d)]
         lp, le = self._forward(torch.from_numpy(canvas).permute(2, 0, 1)[None].to(d), args)
         full = (lp + self.cfg["beta"] * le).view(-1, H8, W8)
+        observer = getattr(self, "_observe_full", None)
+        if observer is not None:
+            observer(full, s)
         pts = logits_to_point(full).cpu().numpy()
+        chosen = pts if select is None else select(full, pts)
         probs = torch.softmax(full.flatten(1).float(), 1).max(1).values.cpu().numpy()
         zoomable = min(1.0, 2 * s) > 1.15 * s
         hits = []
         for j, q in enumerate(instrs):
-            p = pts[j].tolist()
-            w = self.cfg["zoom_weight_positional"] if POS_WORDS.search(q) else self.cfg["zoom_weight"]
+            p = chosen[j].tolist()
+            w = self._zoom_weight(q)
             p2 = p
             if zoomable and w is not None:
                 p2 = self._zoom(img, s, tokens, q, p, full[j], w)
             hits.append(Hit(x=p2[0] / s, y=p2[1] / s, instruction=q, confidence=float(probs[j]),
-                            first_guess=(p[0] / s, p[1] / s)))
+                            first_guess=(float(pts[j, 0]) / s, float(pts[j, 1]) / s)))
         return hits
 
     def _forward(self, img, args):
@@ -148,7 +163,7 @@ class Saccade:
                 lels.append(Fn.logsigmoid(el.float()).flatten(1))
         return torch.logsumexp(torch.stack(lps), 0), torch.stack(lels).mean(0)
 
-    def _zoom(self, img, s, tokens, instr, pt, full_j, w):
+    def _zoom(self, img, s, tokens, instr, pt, full_j, w, check=False):
         w0, h0 = img.size
         s2 = min(1.0, 2 * s)
         cw, ch = round(CANVAS_W / s2), round(CANVAS_H / s2)
@@ -164,16 +179,12 @@ class Saccade:
                 ctoks.append((nb, t, p))
         ids, box, valid = _token_arrays(ctoks)
         texts = [t for _, t, _ in ctoks]
-        norm = [normalize(t) for t in texts]
-        tri = [trigrams(t) if t else set() for t in norm]
-        qm = np.zeros((1, MAX_TOKENS, N_MATCH), dtype=np.float32)
-        if texts:
-            qm[0, : len(texts)] = InstructionMatcher(instr).features(norm, tri)
+        qm = match_features([instr], texts, MAX_TOKENS, self.cfg.get("matcher", "v1"))
         d = self.dev
         args = [torch.from_numpy(ids)[None].to(d), torch.from_numpy(box)[None].to(d), torch.from_numpy(valid)[None].to(d),
                 torch.from_numpy(encode(instr, Q_LEN))[None].to(d), torch.zeros(1, dtype=torch.long, device=d),
                 torch.from_numpy(qm).to(d)]
-        clp, _ = self._forward(torch.from_numpy(np.asarray(crop).copy()).permute(2, 0, 1)[None].to(d), args)
+        clp, cle = self._forward(torch.from_numpy(np.asarray(crop).copy()).permute(2, 0, 1)[None].to(d), args)
         fl = torch.log_softmax(full_j.flatten().float(), 0).view(H8, W8).cpu().numpy()
         xs = ((np.arange(W8) + 0.5) * STRIDE / fx + x0) * s  # crop cell centre -> full canvas px
         ys = ((np.arange(H8) + 0.5) * STRIDE / fy + y0) * s
@@ -181,7 +192,11 @@ class Saccade:
         yi = np.clip((ys / STRIDE).astype(int), 0, H8 - 1)
         fr = fl[np.ix_(yi, xi)]
         cp = logits_to_point(torch.from_numpy(clp.view(H8, W8).cpu().numpy() + w * fr)[None])[0].numpy()
-        return [float((cp[0] / fx + x0) * s), float((cp[1] / fy + y0) * s)]
+        p2 = [float((cp[0] / fx + x0) * s), float((cp[1] / fy + y0) * s)]
+        if check:
+            from .ranking import zoom_check
+            return p2, zoom_check(clp.cpu(), cle.cpu(), cp, pt, p2, CANVAS_W, STRIDE, W8, H8)
+        return p2
 
 
 def _token_arrays(tokens):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "saccade"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tiny GUI grounding models that give small local LLMs the ability to click"
 readme = "README.md"
 license = "Apache-2.0"
@@ -35,3 +35,6 @@ saccade = "saccade.cli:main"
 
 [tool.setuptools]
 packages = ["saccade"]
+
+[tool.setuptools.package-data]
+saccade = ["spatial_v2.safetensors"]
