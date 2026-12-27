@@ -1,4 +1,16 @@
-# Saccade-1.1 research notes
+# Research notes
+
+## Saccade-2
+
+Saccade-2 replaces the single heatmap model with a system of small networks and rules. Both sizes share the same base, symbol networks and rules (17,568,479 parameters). They differ only in the core that compares the instruction with every element: one small core in saccade-2-nano (5,990,368) and two larger cores in saccade-2 (25,594,496).
+
+On the FoveaBench-Real v2 dev split the two sizes differ in 17 of 564 tasks, 13 in favour of the large one (exact McNemar p = 0.049). On 1,074 local tasks, 720 (nano) and 726 (large) were correct. These local tasks were used during development.
+
+The contour bank contains no Windows font shapes. 300 of its 715 patterns were rebuilt from Fluent UI System Icons, which cost both models 3 of the 1,074 local tasks (p = 0.25) and 1 of the 564 dev tasks.
+
+The code under `saccade/saccade2` is for inference only. The Saccade-2 training code is not part of this repository.
+
+# Saccade-1.1
 
 ## Where errors enter
 

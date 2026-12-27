@@ -13,10 +13,19 @@ import json
 import sys
 
 
+def as_dict(h, instruction: str, ox: int = 0, oy: int = 0) -> dict:
+    """Printable result. Saccade-2 has no confidence and may find nothing (x and y are null)."""
+    if h is None:
+        return {"instruction": instruction, "x": None, "y": None, "confidence": None}
+    r = {"instruction": instruction, "x": round(h.x + ox), "y": round(h.y + oy),
+         "confidence": None if h.confidence is None else round(h.confidence, 3)}
+    return dict(r, stage=h.stage) if h.stage else r
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="saccade", description="Saccade: screenshot + instruction -> click point")
     ap.add_argument("--model", default="saccade-1-6m", help="Hugging Face id or local folder (default saccade-1-6m)")
-    ap.add_argument("--device", default=None, help="cpu / cuda (default: cuda if available)")
+    ap.add_argument("--device", default=None, help="cpu / cuda (default: cuda if available, Saccade-2 always uses the CPU)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("locate", help="find the click point in a screenshot file")
     p.add_argument("image")
@@ -38,21 +47,20 @@ def main(argv=None) -> None:
 
     model = Saccade.from_pretrained(a.model, device=a.device)
     if a.cmd == "locate":
-        for h in model.locate(a.image, a.instruction):
-            print(json.dumps({"instruction": h.instruction, "x": round(h.x), "y": round(h.y),
-                              "confidence": round(h.confidence, 3)}, ensure_ascii=False))
+        for text, h in zip(a.instruction, model.locate(a.image, a.instruction)):
+            print(json.dumps(as_dict(h, text), ensure_ascii=False))
         return
     from .screen import capture, click
     from .uia import read_elements
 
     img, (ox, oy) = capture()
-    elems = None if a.no_structure else read_elements()
+    elems = read_elements() if model.uses_structure and not a.no_structure else None
     h = model.locate(img, a.instruction, structure=elems or None)
-    x, y = h.x + ox, h.y + oy
-    print(json.dumps({"instruction": h.instruction, "x": round(x), "y": round(y), "confidence": round(h.confidence, 3)},
-                     ensure_ascii=False))
+    print(json.dumps(as_dict(h, a.instruction, ox, oy), ensure_ascii=False))
+    if h is None:
+        sys.exit(1)  # nothing found, so nothing is clicked
     if a.click:
-        click(x, y)
+        click(h.x + ox, h.y + oy)
 
 
 if __name__ == "__main__":

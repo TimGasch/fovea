@@ -28,12 +28,17 @@ def run(model_name: str = "saccade-1-6m", allow_click: bool = True, device: str 
     model = Saccade.from_pretrained(model_name, device=device)
     app = Server("saccade", instructions="Saccade finds where to click on the screen. " + GUIDE)
 
+    def _point(h, ox: int = 0, oy: int = 0) -> dict:
+        if h is None:  # Saccade-2 can answer that nothing matches
+            return {"found": False, "error": "no matching element found, rephrase the instruction"}
+        r = {"x": round(h.x + ox), "y": round(h.y + oy)}
+        return r if h.confidence is None else dict(r, confidence=round(h.confidence, 3))
+
     def _find(instruction: str) -> dict:
         img, (ox, oy) = capture()
-        elems = read_elements()
+        elems = read_elements() if model.uses_structure else None
         h = model.locate(img, instruction, structure=elems or None)
-        return {"x": round(h.x + ox), "y": round(h.y + oy), "confidence": round(h.confidence, 3),
-                "screen_size": list(img.size)}
+        return dict(_point(h, ox, oy), screen_size=list(img.size))
 
     @app.tool()
     def find_element(instruction: str) -> dict:
@@ -47,6 +52,8 @@ def run(model_name: str = "saccade-1-6m", allow_click: bool = True, device: str 
             """Find a UI element on the primary monitor and click it. Name its visible text or describe its icon.
             Returns where it clicked; take a new screenshot afterwards to verify the result."""
             r = _find(instruction)
+            if "x" not in r:
+                return dict(r, clicked=False)
             click(r["x"], r["y"], double=double)
             return dict(r, clicked=True)
 
@@ -54,6 +61,6 @@ def run(model_name: str = "saccade-1-6m", allow_click: bool = True, device: str 
     def find_in_image(image_path: str, instruction: str) -> dict:
         """Find a UI element in a screenshot file; returns the click point in that image's pixels."""
         h = model.locate(image_path, instruction)
-        return {"x": round(h.x), "y": round(h.y), "confidence": round(h.confidence, 3)}
+        return _point(h)
 
     app.run()

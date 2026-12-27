@@ -23,7 +23,10 @@ python training/scripts/eval_foveabench.py --ckpt runs/x3/last.pt --sel runs/w1/
 Real screens, scored by **how the instruction is phrased**: the thing that decides success for a small model.
 
 - **Public part:** 59 screenshots from ScreenSpot-v2 and WebClick (Apache-2.0) with **564 new instructions**
-  in five styles. Released on Hugging Face as `Kuba-Dev/foveabench-real`.
+  in five styles. Released on Hugging Face as
+  [foveabench-real](https://huggingface.co/datasets/TimGasch/foveabench-real).
+- **Version 2:** [foveabench-real-v2](https://huggingface.co/datasets/TimGasch/foveabench-real-v2) revises 199 target
+  boxes, adds 50 test tasks and contains its own scorer. Use it for new results.
 - **Private parts** (not released): 1440p screenshots of the author's own desktop, plus a dev set from the
   same machine. They contain personal data and are only used internally.
 

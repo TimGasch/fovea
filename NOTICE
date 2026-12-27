@@ -11,10 +11,33 @@ PP-OCRv5 mobile text detection + recognition models (ONNX)
   Shipped unchanged in the model repositories under ocr/.
 RapidOCR (inference wrapper), Apache License 2.0 - https://github.com/RapidAI/RapidOCR
 
-Training data
--------------
+saccade/saccade2/base/templates.npz and icons.npz
+  Small grey-scale image patches and descriptors of interface icons, cut from OS-Atlas training screenshots.
+saccade/saccade2/base/contours.npz
+  Low-resolution shape descriptors of interface symbols, computed from Fluent UI System Icons 1.1.348
+  (MIT License, Copyright (c) 2020 Microsoft Corporation - https://github.com/microsoft/fluentui-system-icons)
+  and from drawings made for this project. The MIT license text is in LICENSE-fluentui.txt.
+
+Training data, Saccade-1
+------------------------
 GroundCUA (MIT License)
 OS-Atlas (Apache License 2.0)
+
+Training data, Saccade-2
+------------------------
+OS-Atlas (Apache License 2.0)
+Screenshots of public web pages and generated interface images
+English word lists from Wiktionary (CC BY-SA), used for a language part of saccade-2 only, not saccade-2-nano
+
+Icon drawings rendered as training images (no icon files are included)
+  Material Design Icons 7.4.47 (Apache-2.0)   Bootstrap Icons 1.13.2 (MIT)
+  Remix Icon 4.9.1 (Apache-2.0)               Simple Icons 16.41.0 (CC0-1.0)
+  VS Code Codicons 0.0.46-24 (CC BY 4.0)      Fluent UI System Icons 1.1.348 (MIT)
+  Font Awesome Free 7.3.1 (CC BY 4.0, OFL-1.1, MIT)
+  Lucide 1.95.0 (ISC)                         Material Symbols 0.51.0 (Apache-2.0)
+  Octicons 19.44.0 (MIT)                      Phosphor Icons 2.1.2 (MIT)
+  Tabler Icons 3.61.0 (MIT)
+Trademarks shown in brand icons belong to their owners.
 
 Evaluation data (never used for training)
 -----------------------------------------

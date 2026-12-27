@@ -4,10 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "saccade"
-version = "0.2.0"
+version = "0.3.0"
 description = "Tiny GUI grounding models that give small local LLMs the ability to click"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "LICENSE-fluentui.txt", "NOTICE"]
 requires-python = ">=3.10"
 keywords = ["gui-grounding", "gui-agent", "computer-use", "mcp", "local-llm"]
 classifiers = [
@@ -23,6 +24,7 @@ dependencies = [
     "huggingface_hub>=0.23",
     "rapidocr>=3.0",
     "onnxruntime>=1.17",
+    "scipy>=1.11",
     "comtypes>=1.2; sys_platform == 'win32'",
 ]
 
@@ -34,7 +36,8 @@ nonwindows = ["pyautogui>=0.9"]
 saccade = "saccade.cli:main"
 
 [tool.setuptools]
-packages = ["saccade"]
+packages = ["saccade", "saccade.saccade2", "saccade.saccade2.system", "saccade.saccade2.base", "saccade.saccade2.base.data", "saccade.saccade2.base.research"]
 
 [tool.setuptools.package-data]
 saccade = ["spatial_v2.safetensors"]
+"saccade.saccade2.base" = ["*.npz", "*.safetensors"]

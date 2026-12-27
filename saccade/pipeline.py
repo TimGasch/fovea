@@ -43,8 +43,9 @@ class Hit:
     x: float  # click point in screenshot pixels
     y: float
     instruction: str
-    confidence: float  # softmax mass of the chosen heatmap cell (0..1), a rough guide, not calibrated
+    confidence: float | None  # softmax mass of the chosen heatmap cell (0..1), a rough guide, not calibrated. None for Saccade-2
     first_guess: tuple = field(default=(0.0, 0.0), repr=False)
+    stage: str | None = None  # Saccade-2: part of the system that decided
 
 
 def _load_state(path: Path) -> dict:
@@ -54,6 +55,8 @@ def _load_state(path: Path) -> dict:
 
 
 class Saccade:
+    uses_structure = True  # whether locate() makes use of UI Automation / DOM names
+
     def __init__(self, folder: str | Path, device: str | None = None, ocr_gpu: bool = False):
         self.dir = Path(folder)
         self.cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
@@ -80,6 +83,9 @@ class Saccade:
             p = Path(snapshot_download(repo))
         if cls is Saccade:
             config = json.loads((p / "config.json").read_text(encoding="utf-8"))
+            if config.get("version") == 2:
+                from .saccade2 import SaccadeTwo
+                return SaccadeTwo(p, **kw)
             if config.get("ranker"):
                 from .v2 import Saccade2
                 return Saccade2(p, **kw)
